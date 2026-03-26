@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>支払い管理</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0a0c; --surface: #111115; --surface2: #1a1a20;
+  --border: #2a2a32; --border-hi: #3a3a45;
+  --text: #e8e8ec; --text-dim: #8888a0; --text-muted: #55556a;
+  --accent: #00d4aa; --accent-dim: #00d4aa22;
+  --warn: #ff6b4a; --gold: #ffc44a;
+  --mono: 'IBM Plex Mono', monospace; --sans: 'Noto Sans JP', sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;min-height:100vh}
+.header{padding:20px 24px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.header h1{font-family:var(--mono);font-size:18px;font-weight:600;color:var(--accent)}
+.header-right{display:flex;gap:6px;align-items:center}
+.btn{background:transparent;border:1px solid var(--border);color:var(--text-dim);font-family:var(--sans);font-size:12px;padding:6px 12px;cursor:pointer;transition:all .15s}
+.btn:hover{border-color:var(--border-hi);color:var(--text)}
+.btn.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:500}
+.btn.primary:hover{opacity:.85}
+.btn.danger{border-color:var(--warn);color:var(--warn)}
+.btn.danger:hover{background:var(--warn);color:#fff}
+.status{font-family:var(--mono);font-size:11px;color:var(--text-muted)}
+.status.ok::before{content:'● ';color:var(--accent)}
+.status.err::before{content:'● ';color:var(--warn)}
+.table-wrap{overflow-x:auto;padding:0 12px 100px;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;min-width:800px}
+thead th{position:sticky;top:0;z-index:10;background:var(--surface);text-align:center;font-weight:500;white-space:nowrap}
+thead tr:first-child th{padding:12px 6px 2px;font-size:11px;border-bottom:none}
+thead tr:nth-child(2) th{padding:0 6px 8px;font-size:10px;font-weight:300;color:var(--text-muted);border-bottom:2px solid var(--accent)}
+thead th:first-child{text-align:left;position:sticky;left:0;z-index:11;background:var(--surface);min-width:90px}
+thead th:last-child{color:var(--gold)}
+.desc-edit{color:var(--text-muted);font-size:10px;font-family:var(--sans);text-align:center;outline:none;min-width:20px;display:inline-block;white-space:nowrap}
+.desc-edit:focus{color:var(--text);background:var(--surface2);border-radius:2px}
+.desc-edit:empty::before{content:'\00a0'}
+tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
+tbody tr:hover{background:var(--surface2)}
+tbody td{padding:8px 6px;text-align:center;font-family:var(--mono);font-size:13px;white-space:nowrap}
+tbody td:first-child{text-align:center;font-family:var(--sans);font-weight:500;font-size:12px;color:var(--text-dim);position:sticky;left:0;background:var(--bg);z-index:5}
+tbody tr:hover td:first-child{background:var(--surface2)}
+tbody td:last-child{font-weight:600;color:var(--gold);border-left:1px solid var(--border);text-align:center}
+td.cell{cursor:text;position:relative}
+td.cell:hover{background:var(--surface2)}
+td.cell.empty{color:var(--text-muted)}
+td.cell input{width:80px;background:transparent;border:none;color:var(--text);font-family:var(--mono);font-size:13px;text-align:center;outline:none}
+td.cell.editing{outline:1px solid var(--accent);outline-offset:-1px}
+.panel-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:50;display:flex;justify-content:center;align-items:flex-start;padding:40px 16px}
+.panel{background:var(--surface);border:1px solid var(--border);max-width:520px;width:100%;max-height:85vh;overflow-y:auto}
+.panel-head{padding:16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.panel-head h2{font-size:14px;font-weight:600}
+.panel-close{background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer}
+.panel-body{padding:16px}
+.panel-body label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:4px;margin-top:12px}
+.panel-body label:first-child{margin-top:0}
+.panel-body input[type=text],.panel-body input[type=number],.panel-body select{width:100%;padding:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:var(--sans);font-size:13px;outline:none}
+.panel-body input:focus,.panel-body select:focus{border-color:var(--accent)}
+.panel-foot{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+.section-title{font-size:13px;font-weight:600;margin-bottom:8px}
+.section-title.mt{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+/* Drag list */
+.drag-list{list-style:none}
+.drag-item{display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--border);background:var(--surface);transition:background .1s}
+.drag-item:last-child{border-bottom:none}
+.drag-item.dragging{opacity:.4;background:var(--surface2)}
+.drag-item.over{border-top:2px solid var(--accent)}
+.drag-item.over-bottom{border-bottom:2px solid var(--accent)}
+.drag-handle{cursor:grab;color:var(--text-muted);font-size:14px;user-select:none;padding:0 4px}
+.drag-handle:active{cursor:grabbing}
+.drag-name{flex:1;font-size:13px}
+.drag-item select{width:120px;padding:4px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:12px;outline:none}
+.drag-item .btn{padding:2px 8px;font-size:11px}
+/* Account view */
+.acct-section{margin:8px 12px;border:1px solid var(--border);background:var(--surface)}
+.acct-head{padding:10px 14px;font-size:13px;font-weight:500;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;justify-content:space-between}
+.acct-head .total{font-family:var(--mono);font-weight:600;color:var(--accent)}
+.acct-item{display:flex;justify-content:space-between;padding:6px 14px;font-size:13px;border-bottom:1px solid var(--border)}
+.acct-item:last-child{border-bottom:none}
+.acct-item .n{color:var(--text-dim)}
+.acct-item .a{font-family:var(--mono)}
+.totals-bar{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:2px solid var(--accent);padding:10px 24px;display:flex;justify-content:space-between;align-items:center;z-index:20}
+.totals-bar .left{display:flex;gap:6px;flex-wrap:wrap}
+.totals-bar .right{font-family:var(--mono);font-size:14px}
+.totals-bar .right .lbl{color:var(--text-muted);font-size:11px;margin-right:8px}
+.totals-bar .right .val{color:var(--accent);font-weight:600}
+.hidden{display:none!important}
+/* Mobile card view */
+#mobileView{padding:0 12px 100px}
+.mob-tabs{display:flex;gap:4px;padding:12px 0;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mob-tabs .btn{flex-shrink:0;font-family:var(--mono);font-size:12px}
+.mob-card{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--border)}
+.mob-card:last-child{border-bottom:none}
+.mob-card-left{display:flex;flex-direction:column;gap:2px}
+.mob-card-name{font-size:13px;font-weight:500}
+.mob-card-desc{font-size:10px;color:var(--text-muted)}
+.mob-card-amt{font-family:var(--mono);font-size:15px;font-weight:600;text-align:right;min-width:80px}
+.mob-card-amt.empty{color:var(--text-muted);font-weight:400;font-size:13px}
+.mob-card-amt input{width:90px;background:transparent;border:1px solid var(--accent);color:var(--text);font-family:var(--mono);font-size:15px;text-align:right;outline:none;padding:4px 8px;border-radius:4px}
+.mob-total{padding:16px 12px;border-top:2px solid var(--accent);display:flex;justify-content:space-between;font-family:var(--mono);font-size:16px;font-weight:600}
+.mob-total .lbl{color:var(--text-dim)}
+.mob-total .val{color:var(--accent)}
+
+@media(max-width:768px){
+  .header{padding:12px}.header h1{font-size:15px}
+  .table-wrap{display:none!important}
+  #mobileView.active{display:block!important}
+  .totals-bar{display:none}
+  .header-right{width:100%;justify-content:flex-end}
+}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>PAYMENT TRACKER</h1>
+  <div class="header-right">
+    <span id="status" class="status">--</span>
+    <button class="btn active" onclick="showView('table',this)">テーブル</button>
+    <button class="btn" onclick="showView('account',this)">口座別</button>
+    <button class="btn" onclick="openAddMonth()">＋月追加</button>
+    <button class="btn" onclick="openSettings()">設定</button>
+  </div>
+</div>
+<div id="tableView" class="table-wrap">
+  <table><thead id="thead"></thead><tbody id="tbody"></tbody></table>
+</div>
+<div id="mobileView" class="hidden"></div>
+<div id="accountView" class="hidden"></div>
+<div class="totals-bar">
+  <div class="left" id="monthBtns"></div>
+  <div class="right"><span class="lbl" id="totalLabel">--</span><span class="val" id="totalVal">--</span></div>
+</div>
+
+<!-- 設定パネル -->
+<div id="settingsPanel" class="panel-overlay hidden" onclick="if(event.target===this)closePanel('settingsPanel')">
+<div class="panel">
+  <div class="panel-head"><h2>設定</h2><button class="panel-close" onclick="closePanel('settingsPanel')">×</button></div>
+  <div class="panel-body" id="settingsBody"></div>
+  <div class="panel-foot">
+    <button class="btn" onclick="closePanel('settingsPanel')">閉じる</button>
+    <button class="btn primary" onclick="saveSettings()">保存</button>
+  </div>
+</div>
+</div>
+
+<!-- 月追加パネル -->
+<div id="addMonthPanel" class="panel-overlay hidden" onclick="if(event.target===this)closePanel('addMonthPanel')">
+<div class="panel">
+  <div class="panel-head"><h2>月を追加</h2><button class="panel-close" onclick="closePanel('addMonthPanel')">×</button></div>
+  <div class="panel-body">
+    <label>年</label><input type="number" id="addYear" value="2026">
+    <label>月</label><input type="number" id="addMonthVal" min="1" max="12">
+  </div>
+  <div class="panel-foot">
+    <button class="btn" onclick="closePanel('addMonthPanel')">閉じる</button>
+    <button class="btn primary" onclick="doAddMonth()">追加</button>
+  </div>
+</div>
+</div>
+
+<!-- ソース追加パネル -->
+<div id="addSourcePanel" class="panel-overlay hidden" onclick="if(event.target===this)closePanel('addSourcePanel')">
+<div class="panel">
+  <div class="panel-head"><h2>支払い先を追加</h2><button class="panel-close" onclick="closePanel('addSourcePanel')">×</button></div>
+  <div class="panel-body">
+    <label>名前</label><input type="text" id="newSourceName" placeholder="例: NHK受信料">
+    <label>内容メモ</label><input type="text" id="newSourceDesc">
+    <label>口座</label><select id="newSourceAcct"></select>
+  </div>
+  <div class="panel-foot">
+    <button class="btn" onclick="closePanel('addSourcePanel')">閉じる</button>
+    <button class="btn primary" onclick="doAddSource()">追加</button>
+  </div>
+</div>
+</div>
+
+<script>
+const SB_URL='https://nkccktrazawboibtgtyi.supabase.co';
+const SB_KEY='sb_publishable_W-xUC4Xb9o_QC6c5fFiD6A_oI3Yn1oo';
+
+let bills=[], accounts=[], sources=[], periods=[], selMonth=null;
+
+// ═══ API ═══
+function sbFetch(path,opts={}){
+  return fetch(SB_URL+'/rest/v1/'+path,{...opts,headers:{
+    'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,
+    'Content-Type':'application/json','Prefer':opts.prefer||'return=representation',...(opts.headers||{})
+  }}).then(r=>r.ok?r.json():r.text().then(t=>{throw new Error(t)}));
+}
+async function upsert(period,source_name,amount){
+  // 既存チェック→PATCH、なければPOST
+  const existing=bills.find(b=>b.period===period&&b.source_name===source_name);
+  if(existing){
+    return sbFetch('monthly_bills?period=eq.'+encodeURIComponent(period)+'&source_name=eq.'+encodeURIComponent(source_name),{
+      method:'PATCH',body:JSON.stringify({amount,updated_at:new Date().toISOString()})});
+  }else{
+    return sbFetch('monthly_bills',{method:'POST',
+      body:JSON.stringify({period,source_name,amount,updated_at:new Date().toISOString()})});
+  }
+}
+async function updateField(source_name,field,value){
+  return sbFetch('monthly_bills?source_name=eq.'+encodeURIComponent(source_name),{method:'PATCH',body:JSON.stringify({[field]:value})});
+}
+
+// ═══ Load ═══
+async function loadAll(){
+  setStatus('読み込み中...');
+  try{
+    const[bd,ad]=await Promise.all([
+      sbFetch('monthly_bills?select=*&order=period.asc'),
+      sbFetch('accounts?select=*&order=display_order.asc')
+    ]);
+    bills=bd; accounts=ad;
+    const sMap={},pSet=new Set();
+    bills.forEach(b=>{
+      pSet.add(b.period);
+      if(!sMap[b.source_name]) sMap[b.source_name]={name:b.source_name,description:'',account:'',order:b.display_order||999};
+      if(b.description) sMap[b.source_name].description=b.description;
+      if(b.account) sMap[b.source_name].account=b.account;
+      if(b.display_order!=null && b.display_order<sMap[b.source_name].order) sMap[b.source_name].order=b.display_order;
+    });
+    sources=Object.values(sMap).sort((a,b)=>a.order-b.order);
+    periods=Array.from(pSet).sort(mCmp);
+    if(!selMonth&&periods.length) selMonth=periods[periods.length-1];
+    render();
+    setStatus('OK');
+  }catch(e){setStatus('エラー: '+e.message)}
+}
+
+// ═══ Render ═══
+function render(){renderTable();renderMonthBtns();renderTotal();renderMobile();
+  if(!document.getElementById('accountView').classList.contains('hidden'))renderAccounts();}
+
+function renderTable(){
+  const names=sources.map(s=>s.name);
+  let h1='<tr><th>月</th>';
+  names.forEach(n=>{h1+='<th>'+esc(n)+'</th>'});
+  h1+='<th>合計</th></tr>';
+  let h2='<tr><th></th>';
+  names.forEach(n=>{
+    const s=sources.find(x=>x.name===n);
+    h2+='<th><span class="desc-edit" contenteditable="true" data-src="'+esc(n)+'" onblur="onDescSave(this)">'+esc(s?s.description:'')+'</span></th>';
+  });
+  h2+='<th></th></tr>';
+  document.getElementById('thead').innerHTML=h1+h2;
+  let body='';
+  periods.forEach(p=>{
+    let total=0;
+    body+='<tr><td>'+esc(p)+'</td>';
+    names.forEach(n=>{
+      const b=getBill(p,n),v=b?b.amount:null;
+      if(v)total+=v;
+      body+='<td class="cell'+(v?'':' empty')+'" onclick="editCell(this,\''+esc(p)+'\',\''+esc(n)+'\','+(v||0)+')">'+(v?fmt(v):'—')+'</td>';
+    });
+    body+='<td>'+fmt(total)+'</td></tr>';
+  });
+  document.getElementById('tbody').innerHTML=body;
+}
+
+function renderMonthBtns(){
+  document.getElementById('monthBtns').innerHTML=periods.map(p=>
+    '<button class="btn'+(p===selMonth?' active':'')+'" onclick="pickMonth(\''+p+'\')">'+p.replace(/\d{4}年/,'')+'</button>'
+  ).join('');
+}
+
+function renderTotal(){
+  if(!selMonth)return;
+  let t=0;sources.forEach(s=>{const b=getBill(selMonth,s.name);if(b&&b.amount)t+=b.amount});
+  document.getElementById('totalLabel').textContent=selMonth;
+  document.getElementById('totalVal').textContent=fmt(t)+'円';
+}
+
+function renderAccounts(){
+  const el=document.getElementById('accountView');
+  if(!selMonth){el.innerHTML='';return}
+  const groups={};
+  sources.forEach(s=>{const a=s.account||'未設定';if(!groups[a])groups[a]=[];groups[a].push(s.name)});
+  let html='<div style="padding:8px 12px;font-size:12px;color:var(--text-muted);">'+selMonth+'</div>';
+  Object.entries(groups).forEach(([acct,names])=>{
+    let total=0,items='';
+    names.forEach(n=>{const b=getBill(selMonth,n),v=b?b.amount:0;if(v)total+=v;
+      items+='<div class="acct-item"><span class="n">'+esc(n)+'</span><span class="a">'+(v?fmt(v):'—')+'</span></div>'});
+    html+='<div class="acct-section"><div class="acct-head"><span>'+esc(acct)+'</span><span class="total">'+fmt(total)+'円</span></div>'+items+'</div>';
+  });
+  el.innerHTML=html;
+}
+
+// ═══ Mobile view ═══
+function renderMobile(){
+  const el=document.getElementById('mobileView');
+  const isMobile=window.innerWidth<=768;
+  el.classList.toggle('active',isMobile&&currentView==='table');
+  if(!isMobile)return;
+
+  // Month tabs
+  let html='<div class="mob-tabs">';
+  periods.forEach(p=>{
+    html+='<button class="btn'+(p===selMonth?' active':'')+'" onclick="pickMonth(\''+p+'\')">'+p+'</button>';
+  });
+  html+='</div>';
+
+  // Cards
+  if(selMonth){
+    let total=0;
+    sources.forEach(s=>{
+      const b=getBill(selMonth,s.name);
+      const v=b?b.amount:null;
+      if(v)total+=v;
+      html+='<div class="mob-card" onclick="mobileEdit(this,\''+esc(selMonth)+'\',\''+esc(s.name)+'\','+(v||0)+')">';
+      html+='<div class="mob-card-left"><div class="mob-card-name">'+esc(s.name)+'</div>';
+      if(s.description)html+='<div class="mob-card-desc">'+esc(s.description)+'</div>';
+      html+='</div>';
+      html+='<div class="mob-card-amt'+(v?'':' empty')+'">'+(v?fmt(v)+'円':'—')+'</div>';
+      html+='</div>';
+    });
+    html+='<div class="mob-total"><span class="lbl">合計</span><span class="val">'+fmt(total)+'円</span></div>';
+
+    // 口座別を常時表示
+    const groups={};
+    sources.forEach(s=>{const a=s.account||'未設定';if(!groups[a])groups[a]=[];groups[a].push(s.name)});
+    html+='<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px;">';
+    html+='<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">口座別</div>';
+    Object.entries(groups).forEach(([acct,names])=>{
+      let at=0;
+      names.forEach(n=>{const b=getBill(selMonth,n);if(b&&b.amount)at+=b.amount});
+      html+='<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;">';
+      html+='<span style="color:var(--text-dim);">'+esc(acct)+'</span>';
+      html+='<span style="font-family:var(--mono);font-weight:600;color:var(--accent);">'+fmt(at)+'円</span></div>';
+    });
+    html+='</div>';
+  }
+  el.innerHTML=html;
+}
+
+function mobileEdit(card,period,source,current){
+  const amtEl=card.querySelector('.mob-card-amt');
+  if(amtEl.querySelector('input'))return;
+  const inp=document.createElement('input');
+  inp.type='number';inp.value=current||'';inp.inputMode='numeric';
+  amtEl.textContent='';amtEl.appendChild(inp);
+  inp.focus();inp.select();
+
+  const save=async()=>{
+    const val=parseInt(inp.value)||null;
+    amtEl.textContent=val?fmt(val)+'円':'—';
+    amtEl.className='mob-card-amt'+(val?'':' empty');
+    const idx=bills.findIndex(b=>b.period===period&&b.source_name===source);
+    if(idx>=0)bills[idx].amount=val;else bills.push({period,source_name:source,amount:val,description:'',account:''});
+    await upsert(period,source,val);
+    renderMobile();
+  };
+  inp.onblur=save;
+  inp.onkeydown=e=>{if(e.key==='Enter')inp.blur();if(e.key==='Escape'){inp.value=current;inp.blur()}};
+}
+
+// ═══ Interactions ═══
+let currentView='table';
+function pickMonth(m){selMonth=m;render()}
+function showView(v,btn){
+  currentView=v;
+  document.querySelectorAll('.header-right .btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tableView').classList.toggle('hidden',v!=='table');
+  document.getElementById('accountView').classList.toggle('hidden',v!=='account');
+  const mob=document.getElementById('mobileView');
+  mob.classList.toggle('active',v==='table'&&window.innerWidth<=768);
+  if(v!=='table')mob.classList.remove('active');
+  if(v==='account')renderAccounts();
+}
+
+function editCell(td,period,source,current){
+  if(td.querySelector('input'))return;
+  td.classList.add('editing');
+  const inp=document.createElement('input');inp.type='number';inp.value=current||'';
+  inp.style.cssText='width:70px;background:transparent;border:none;color:var(--text);font-family:var(--mono);font-size:13px;text-align:center;outline:none;';
+  td.textContent='';td.appendChild(inp);inp.focus();inp.select();
+  const save=async()=>{
+    const val=parseInt(inp.value)||null;
+    td.classList.remove('editing');td.textContent=val?fmt(val):'—';td.className='cell'+(val?'':' empty');
+    const idx=bills.findIndex(b=>b.period===period&&b.source_name===source);
+    if(idx>=0)bills[idx].amount=val;else bills.push({period,source_name:source,amount:val,description:'',account:''});
+    if(!sources.find(s=>s.name===source))sources.push({name:source,description:'',account:'',order:999});
+    // 行合計を即時更新
+    const row=td.parentElement;
+    const cells=row.querySelectorAll('td.cell');
+    let rowTotal=0;
+    cells.forEach(c=>{const t=c.textContent.replace(/,/g,'');const n=parseInt(t);if(!isNaN(n))rowTotal+=n;});
+    row.lastElementChild.textContent=fmt(rowTotal);
+    renderTotal();await upsert(period,source,val);
+  };
+  inp.onblur=save;
+  inp.onkeydown=e=>{if(e.key==='Enter')inp.blur();if(e.key==='Escape'){inp.value=current;inp.blur()}};
+}
+
+async function onDescSave(el){
+  const src=el.dataset.src,val=el.textContent.trim();
+  const s=sources.find(x=>x.name===src);if(s)s.description=val;
+  await updateField(src,'description',val);
+}
+
+// ═══ Add month ═══
+function openAddMonth(){
+  const now=new Date();
+  document.getElementById('addYear').value=now.getFullYear();
+  document.getElementById('addMonthVal').value=now.getMonth()+1;
+  document.getElementById('addMonthPanel').classList.remove('hidden');
+}
+async function doAddMonth(){
+  const y=document.getElementById('addYear').value,m=document.getElementById('addMonthVal').value;
+  const period=y+'年'+parseInt(m)+'月';
+  if(periods.includes(period)){closePanel('addMonthPanel');pickMonth(period);return}
+  for(const s of sources)await upsert(period,s.name,null);
+  periods.push(period);periods.sort(mCmp);selMonth=period;
+  closePanel('addMonthPanel');await loadAll();
+}
+
+// ═══ Settings ═══
+let dragIdx=null;
+
+function openSettings(){
+  // 口座マスタ
+  let html='<div class="section-title">口座マスタ</div>';
+  html+='<div id="acctList">';
+  accounts.forEach(a=>{
+    html+='<div class="drag-item"><span class="drag-name">'+esc(a.name)+'</span>'+
+      '<button class="btn danger" onclick="deleteAccount('+a.id+')">削除</button></div>';
+  });
+  html+='</div>';
+  html+='<div style="display:flex;gap:4px;margin-top:8px"><input type="text" id="newAcctName" placeholder="口座名を入力" style="flex:1">'+
+    '<button class="btn primary" onclick="addAccount()">追加</button></div>';
+
+  // 支払い先（ドラッグ並び替え）
+  html+='<div class="section-title mt" style="display:flex;justify-content:space-between;align-items:center;">'+
+    '<span>支払い先（ドラッグで並び替え）</span><button class="btn" onclick="openAddSource()">＋追加</button></div>';
+
+  const acctOpts='<option value="">未設定</option>'+accounts.map(a=>'<option value="'+esc(a.name)+'">'+esc(a.name)+'</option>').join('');
+
+  html+='<ul class="drag-list" id="dragList">';
+  sources.forEach((s,i)=>{
+    const selHtml=acctOpts.replace('value="'+esc(s.account)+'"','value="'+esc(s.account)+'" selected');
+    html+='<li class="drag-item" draggable="true" data-idx="'+i+'">'+
+      '<span class="drag-handle">⠿</span>'+
+      '<span class="drag-name">'+esc(s.name)+'</span>'+
+      '<select data-src="'+esc(s.name)+'" data-field="account">'+selHtml+'</select>'+
+      '<button class="btn danger" onclick="deleteSource(\''+esc(s.name)+'\')">削除</button>'+
+      '</li>';
+  });
+  html+='</ul>';
+
+  document.getElementById('settingsBody').innerHTML=html;
+  document.getElementById('settingsPanel').classList.remove('hidden');
+  initDrag();
+}
+
+function initDrag(){
+  const list=document.getElementById('dragList');
+  if(!list)return;
+  list.querySelectorAll('.drag-item').forEach(item=>{
+    item.addEventListener('dragstart',e=>{
+      dragIdx=+item.dataset.idx;
+      item.classList.add('dragging');
+      e.dataTransfer.effectAllowed='move';
+    });
+    item.addEventListener('dragend',()=>{
+      item.classList.remove('dragging');
+      list.querySelectorAll('.drag-item').forEach(x=>{x.classList.remove('over');x.classList.remove('over-bottom')});
+      dragIdx=null;
+    });
+    item.addEventListener('dragover',e=>{
+      e.preventDefault();e.dataTransfer.dropEffect='move';
+      list.querySelectorAll('.drag-item').forEach(x=>{x.classList.remove('over');x.classList.remove('over-bottom')});
+      const rect=item.getBoundingClientRect();
+      const mid=rect.top+rect.height/2;
+      if(e.clientY>mid){item.classList.add('over-bottom')}else{item.classList.add('over')}
+    });
+    item.addEventListener('dragleave',()=>{item.classList.remove('over');item.classList.remove('over-bottom')});
+    item.addEventListener('drop',e=>{
+      e.preventDefault();
+      let toIdx=+item.dataset.idx;
+      if(dragIdx===null)return;
+      // 下半分にドロップした場合は1つ下に挿入
+      const rect=item.getBoundingClientRect();
+      if(e.clientY>rect.top+rect.height/2) toIdx++;
+      if(dragIdx===toIdx)return;
+      const moved=sources.splice(dragIdx,1)[0];
+      if(toIdx>dragIdx) toIdx--;
+      sources.splice(toIdx,0,moved);
+      openSettings();
+    });
+  });
+
+  // タッチ対応
+  let touchDragIdx=null,touchClone=null,touchTarget=null;
+  list.querySelectorAll('.drag-item').forEach(item=>{
+    item.addEventListener('touchstart',e=>{
+      const handle=e.target.closest('.drag-handle');
+      if(!handle)return;
+      touchDragIdx=+item.dataset.idx;
+      touchClone=item.cloneNode(true);
+      touchClone.style.cssText='position:fixed;z-index:999;opacity:.8;pointer-events:none;width:'+item.offsetWidth+'px;';
+      document.body.appendChild(touchClone);
+    },{passive:true});
+  });
+  document.addEventListener('touchmove',e=>{
+    if(touchDragIdx===null)return;
+    const t=e.touches[0];
+    if(touchClone){touchClone.style.left=t.clientX-50+'px';touchClone.style.top=t.clientY-20+'px';}
+    const el=document.elementFromPoint(t.clientX,t.clientY);
+    const li=el?el.closest('.drag-item[data-idx]'):null;
+    list.querySelectorAll('.drag-item').forEach(x=>x.classList.remove('over'));
+    if(li)li.classList.add('over');
+    touchTarget=li?+li.dataset.idx:null;
+  },{passive:true});
+  document.addEventListener('touchend',()=>{
+    if(touchDragIdx===null)return;
+    if(touchClone){touchClone.remove();touchClone=null;}
+    list.querySelectorAll('.drag-item').forEach(x=>x.classList.remove('over'));
+    if(touchTarget!==null&&touchTarget!==touchDragIdx){
+      const moved=sources.splice(touchDragIdx,1)[0];
+      sources.splice(touchTarget,0,moved);
+      openSettings();
+    }
+    touchDragIdx=null;touchTarget=null;
+  });
+}
+
+async function addAccount(){
+  const name=document.getElementById('newAcctName').value.trim();
+  if(!name)return;
+  await sbFetch('accounts',{method:'POST',body:JSON.stringify({name,display_order:accounts.length})});
+  await loadAll();openSettings();
+}
+
+async function deleteAccount(id){
+  await sbFetch('accounts?id=eq.'+id,{method:'DELETE'});
+  await loadAll();openSettings();
+}
+
+async function deleteSource(name){
+  if(!confirm('「'+name+'」を削除しますか？'))return;
+  await sbFetch('monthly_bills?source_name=eq.'+encodeURIComponent(name),{method:'DELETE'});
+  await loadAll();openSettings();
+}
+
+async function saveSettings(){
+  // 口座の紐付け保存
+  const selects=document.querySelectorAll('#settingsBody select[data-field]');
+  for(const sel of selects){
+    const src=sel.dataset.src,val=sel.value;
+    const s=sources.find(x=>x.name===src);if(s)s.account=val;
+    await updateField(src,'account',val);
+  }
+  // 並び順保存
+  for(let i=0;i<sources.length;i++){
+    await updateField(sources[i].name,'display_order',i);
+  }
+  closePanel('settingsPanel');render();
+}
+
+// ═══ Add source ═══
+function openAddSource(){
+  document.getElementById('newSourceName').value='';
+  document.getElementById('newSourceDesc').value='';
+  const sel=document.getElementById('newSourceAcct');
+  sel.innerHTML='<option value="">未設定</option>'+accounts.map(a=>'<option value="'+esc(a.name)+'">'+esc(a.name)+'</option>').join('');
+  document.getElementById('addSourcePanel').classList.remove('hidden');
+}
+
+async function doAddSource(){
+  const name=document.getElementById('newSourceName').value.trim();
+  const desc=document.getElementById('newSourceDesc').value.trim();
+  const acct=document.getElementById('newSourceAcct').value;
+  if(!name)return;
+  sources.push({name,description:desc,account:acct,order:sources.length});
+  for(const p of periods){
+    await upsert(p,name,null);
+    if(desc)await updateField(name,'description',desc);
+    if(acct)await updateField(name,'account',acct);
+    await updateField(name,'display_order',sources.length-1);
+  }
+  closePanel('addSourcePanel');closePanel('settingsPanel');await loadAll();
+}
+
+// ═══ Helpers ═══
+function getBill(p,n){return bills.find(b=>b.period===p&&b.source_name===n)}
+function fmt(n){return n?n.toLocaleString('ja-JP'):'—'}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+function mCmp(a,b){const pa=pM(a),pb=pM(b);return(pa[0]-pb[0])||(pa[1]-pb[1])}
+function pM(s){const m=s.match(/(\d+).*?(\d+)/);return m?[+m[1],+m[2]]:[9999,99]}
+function closePanel(id){document.getElementById(id).classList.add('hidden')}
+function setStatus(msg){const el=document.getElementById('status');el.className='status '+(msg==='OK'?'ok':msg.startsWith('エラー')?'err':'');el.textContent=msg==='OK'?'接続済み':msg}
+
+loadAll();
+window.addEventListener('resize',()=>{if(bills.length)renderMobile()});
+</script>
+</body>
+</html>
