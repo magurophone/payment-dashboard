@@ -279,7 +279,11 @@ function renderAccounts(){
   if(!selMonth){el.innerHTML='';return}
   const groups={};
   sources.forEach(s=>{const a=s.account||'未設定';if(!groups[a])groups[a]=[];groups[a].push(s.name)});
-  let html='<div style="padding:8px 12px;font-size:12px;color:var(--text-muted);">'+selMonth+'</div>';
+  let html='<div class="mob-tabs" style="padding:12px;">';
+  periods.forEach(p=>{
+    html+='<button class="btn'+(p===selMonth?' active':'')+'" onclick="pickMonth(\''+p+'\')">'+p+'</button>';
+  });
+  html+='</div>';
   Object.entries(groups).forEach(([acct,names])=>{
     let total=0,items='';
     names.forEach(n=>{const b=getBill(selMonth,n),v=b?b.amount:0;if(v)total+=v;
